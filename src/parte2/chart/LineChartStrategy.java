@@ -12,7 +12,12 @@ public class LineChartStrategy implements ChartStrategy {
 
     @Override
     public JFreeChart createChart(TimeSeriesCollection dataset, String title, String yLabel) {
-        return ChartFactory.createTimeSeriesChart(title, "Fecha", yLabel,
-                dataset, true, true, false);
+        return ChartFactory.createTimeSeriesChart(
+                title, "Fecha", yLabel, dataset,
+                true, true, false
+        );
     }
+
+    @Override public String toString() { return getName(); }
+
 }

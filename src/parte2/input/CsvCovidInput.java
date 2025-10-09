@@ -6,7 +6,6 @@ import org.jfree.data.time.TimeSeriesCollection;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.*;
 
 public class CsvCovidInput implements FileInputStrategy {
@@ -14,73 +13,80 @@ public class CsvCovidInput implements FileInputStrategy {
     private String[] headers;
     private List<String[]> records;
     private int idxRegion, idxFecha, idxCasos;
-    private Set<String> regiones = new TreeSet<>();
+    private final Set<String> regiones = new TreeSet<>();
 
     @Override
     public void prepare(String rawData) {
-        String[] lines = rawData.replace("\r\n","\n").replace('\r','\n').split("\n");
-        headers = split(lines[0]);
+        String[] lines = rawData.replace("\r\n", "\n").split("\n");
+        if (lines.length == 0) throw new IllegalArgumentException("CSV vacío");
+
+        char sep = autoSep(lines[0]);
+        headers = split(lines[0], sep);
         records = new ArrayList<>();
 
         idxRegion = find(headers, "ccaa_iso");
         idxFecha  = find(headers, "fecha");
         idxCasos  = find(headers, "num_casos");
 
+        if (idxRegion < 0 || idxFecha < 0 || idxCasos < 0)
+            throw new IllegalStateException("No encuentro ccaa_iso/fecha/num_casos en el CSV");
+
         for (int i = 1; i < lines.length; i++) {
-            String[] row = split(lines[i]);
+            if (lines[i].isBlank()) continue;
+            String[] row = split(lines[i], sep);
             if (row.length > Math.max(idxCasos, Math.max(idxRegion, idxFecha))) {
                 records.add(row);
-                regiones.add(row[idxRegion]);
+                regiones.add(row[idxRegion].trim());
             }
         }
     }
 
     @Override
-    public List<String> getRegions() {
-        return new ArrayList<>(regiones);
-    }
+    public List<String> getRegions() { return new ArrayList<>(regiones); }
 
     @Override
     public TimeSeriesCollection getDataForRegion(String regionCode) {
         TimeSeries ts = new TimeSeries("Casos diarios");
+        DateTimeFormatter fmt = DateTimeFormatter.ISO_LOCAL_DATE;
+
         for (String[] row : records) {
-            if (!row[idxRegion].equalsIgnoreCase(regionCode)) continue;
-            LocalDate d = parseDate(row[idxFecha]);
-            Double v = parseNumber(row[idxCasos]);
-            if (d != null && v != null) {
+            if (!row[idxRegion].trim().equalsIgnoreCase(regionCode)) continue;
+            try {
+                LocalDate d = LocalDate.parse(row[idxFecha].trim(), fmt);
+                double v = Double.parseDouble(row[idxCasos].trim());
                 ts.add(new Day(d.getDayOfMonth(), d.getMonthValue(), d.getYear()), v);
-            }
+            } catch (Exception ignore) { /* fila inválida */ }
         }
         return new TimeSeriesCollection(ts);
     }
 
-    @Override
-    public String getYAxisLabel() {
-        return "Casos diarios";
-    }
+    @Override public String getYAxisLabel() { return "Casos diarios"; }
+    @Override public String getName() { return "CSV COVID – Casos diarios"; }
 
-    @Override
-    public String getName() {
-        return "CSV COVID – Casos diarios";
-    }
-
-    // --- helpers ---
-    private static String[] split(String line) {
-        return line.split(",", -1);
-    }
-
-    private static int find(String[] headers, String candidate) {
+    // helpers
+    private static int find(String[] headers, String key) {
         for (int i = 0; i < headers.length; i++)
-            if (headers[i].equalsIgnoreCase(candidate)) return i;
+            if (headers[i].trim().equalsIgnoreCase(key)) return i;
         return -1;
     }
-
-    private static LocalDate parseDate(String s) {
-        try { return LocalDate.parse(s, DateTimeFormatter.ISO_LOCAL_DATE); }
-        catch (DateTimeParseException e) { return null; }
+    private static String[] split(String line, char sep) {
+        List<String> out = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        boolean q = false;
+        for (int i = 0; i < line.length(); i++) {
+            char ch = line.charAt(i);
+            if (ch=='"') {
+                if (q && i+1<line.length() && line.charAt(i+1)=='"') { cur.append('"'); i++; }
+                else q = !q;
+            } else if (ch == sep && !q) { out.add(cur.toString().trim()); cur.setLength(0); }
+            else cur.append(ch);
+        }
+        out.add(cur.toString().trim());
+        return out.toArray(new String[0]);
     }
-
-    private static Double parseNumber(String s) {
-        try { return Double.parseDouble(s); } catch (Exception e) { return null; }
+    private static char autoSep(String header) {
+        int c = count(header, ','), s = count(header, ';'), t = count(header, '\t');
+        if (s >= c && s >= t) return ';'; if (c >= s && c >= t) return ','; return '\t';
     }
+    private static int count(String s, char ch) { int k=0; for (char x: s.toCharArray()) if (x==ch) k++; return k; }
 }

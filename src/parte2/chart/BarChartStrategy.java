@@ -29,9 +29,8 @@ public class BarChartStrategy implements ChartStrategy {
         for (int s = 0; s < dataset.getSeriesCount(); s++) {
             TimeSeries series = dataset.getSeries(s);
             for (int i = 0; i < series.getItemCount(); i++) {
-                // el periodo es un "Day" en este caso
                 Day period = (Day) series.getTimePeriod(i);
-                Date utilDate = period.getStart(); // java.util.Date
+                Date utilDate = period.getStart();
                 LocalDate date = utilDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
 
                 YearMonth ym = YearMonth.from(date);
@@ -42,7 +41,12 @@ public class BarChartStrategy implements ChartStrategy {
 
         aggregated.forEach((ym, val) -> barDataset.addValue(val, yLabel, ym.toString()));
 
-        return ChartFactory.createBarChart(title, "Mes", yLabel,
-                barDataset, PlotOrientation.VERTICAL, true, true, false);
+        return ChartFactory.createBarChart(
+                title, "Mes", yLabel,
+                barDataset, PlotOrientation.VERTICAL, true, true, false
+        );
     }
+
+    @Override public String toString() { return getName(); }
+
 }
