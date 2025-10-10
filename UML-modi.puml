@@ -1,0 +1,188 @@
+@startuml
+class parte2.chart.LineChartStrategy {
++ String getName()
++ JFreeChart createChart(TimeSeriesCollection,String,String)
++ String toString()
+}
+
+class parte2.chart.BarChartStrategy {
++ String getName()
++ JFreeChart createChart(TimeSeriesCollection,String,String)
++ String toString()
+}
+
+class parte2.input.CsvCovidInput {
+- String[] headers
+- List<String[]> records
+- int idxRegion
+- Set<String> regiones
++ void prepare(String)
++ List<String> getRegions()
++ TimeSeriesCollection getDataForRegion(String)
++ String getYAxisLabel()
++ String getName()
+- {static} int find(String[],String)
+- {static} String[] split(String,char)
+- {static} char autoSep(String)
+- {static} int count(String,char)
+}
+
+
+class parte2.input.CsvJhuCountriesInput {
+- String[] headers
+- List<String[]> rows
+- int iDate
+- Set<String> countries
+- char sep
++ void prepare(String)
++ List<String> getRegions()
++ TimeSeriesCollection getDataForRegion(String)
++ String getYAxisLabel()
++ String getName()
+- {static} int find(String[],String)
+- {static} char autoSep(String)
+- {static} int count(String,char)
+- {static} String[] split(String,char)
+}
+
+
+class parte1.MainParte1 {
+- {static} String CSV_URL
+- {static} String REGION
++ {static} void main(String[])
+}
+
+
+class parte2.MainParte2 {
++ {static} void main(String[])
+}
+
+class parte1.HTTPFileDownloader {
+- {static} int BUFFER_SIZE
++ {static} String downloadFromURL(String)
+}
+
+
+class parte2.ui.MainFrame {
+- JComboBox<String> cbDataset
+- JTextField txtUrl
+- JButton btnDescargar
+- JPanel pnlCsvGeneric
+- JTextField txtDateKey
+- JComboBox<String> cbRegion
+- JComboBox<ChartStrategy> cbChartType
+- JButton btnGraficar
+- ChartPanel chartPanel
+- FileInputStrategy inputStrategy
+- String rawData
+- List<ChartStrategy> allStrategies
+- void buildUI()
+- void bindEvents()
+- void updateCsvGenericVisibility()
+- void presetUrl()
+- FileInputStrategy createInputStrategy()
+}
+
+
+class parte2.input.CsvIstacCnaeInput {
+- List<String[]> rows
+- int idxCode
+- char sep
++ void prepare(String)
++ List<String> getRegions()
++ TimeSeriesCollection getDataForRegion(String)
++ String getYAxisLabel()
++ String getName()
++ boolean isCategorical()
++ DefaultCategoryDataset getCategoryDataset(String)
++ String getCategoryXAxisLabel()
+- {static} String bucketFromCode(String)
+- {static} int find(String[],String)
+- {static} char detectSep(String)
+- {static} int count(String,char)
+- {static} String[] split(String,char)
+}
+
+
+class parte1.ChartBuilder {
++ JFreeChart buildTimeSeriesChart(TimeSeriesCollection,String)
+}
+
+interface parte2.chart.ChartStrategy {
+~ String getName()
+~ boolean supportsTimeSeries()
+~ boolean supportsCategories()
+~ JFreeChart createChart(TimeSeriesCollection,String,String)
+~ JFreeChart createChart(DefaultCategoryDataset,String,String,String)
+}
+
+class parte2.chart.CategoryBarChartStrategy {
++ String getName()
++ boolean supportsTimeSeries()
++ boolean supportsCategories()
++ JFreeChart createChart(DefaultCategoryDataset,String,String,String)
+}
+
+class parte2.input.CsvGenericInput {
+- String dateKey
+- String valueKey
+- String categoryKey
+- String[] headers
+- List<String[]> rows
+- int iDate
+- Set<String> categories
+- char sep
++ void prepare(String)
++ List<String> getRegions()
++ TimeSeriesCollection getDataForRegion(String)
++ String getYAxisLabel()
++ String getName()
+- {static} String safe(String[],int)
+- {static} LocalDate parseDate(String,DateTimeFormatter[])
+- {static} Double parseDouble(String)
+- {static} int find(String[],String)
+- {static} char autoSep(String)
+- {static} int count(String,char)
+- {static} String[] split(String,char)
+}
+
+
+interface parte2.input.FileInputStrategy {
+~ void prepare(String)
+~ List<String> getRegions()
+~ TimeSeriesCollection getDataForRegion(String)
+~ String getYAxisLabel()
+~ String getName()
+~ boolean isCategorical()
+~ DefaultCategoryDataset getCategoryDataset(String)
+~ String getCategoryXAxisLabel()
+}
+
+class parte1.CovidCsvParser {
++ TimeSeriesCollection parseCsv(String,String)
+- {static} String[] splitCsvLine(String)
+- {static} int findCol(String[],String)
+- {static} LocalDate parseDate(String)
+- {static} Double parseNumber(String)
+}
+
+class prueba.CheckJFreeChart {
++ {static} void main(String[])
+}
+
+class parte2.downloader.HTTPFileDownloader {
++ {static} String downloadFromURL(String)
+- {static} String downloadFollowingRedirects(String,int)
+}
+
+
+
+parte2.chart.ChartStrategy <|.. parte2.chart.LineChartStrategy
+parte2.chart.ChartStrategy <|.. parte2.chart.BarChartStrategy
+parte2.input.FileInputStrategy <|.. parte2.input.CsvCovidInput
+parte2.input.FileInputStrategy <|.. parte2.input.CsvJhuCountriesInput
+parte2.ui.JFrame <|-- parte2.ui.MainFrame
+parte2.input.FileInputStrategy <|.. parte2.input.CsvIstacCnaeInput
+parte2.chart.ChartStrategy <|.. parte2.chart.CategoryBarChartStrategy
+parte2.input.FileInputStrategy <|.. parte2.input.CsvGenericInput
+@enduml

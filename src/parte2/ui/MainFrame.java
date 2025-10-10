@@ -5,35 +5,38 @@ import parte2.input.*;
 import parte2.chart.*;
 import org.jfree.chart.ChartPanel;
 import org.jfree.chart.JFreeChart;
+import org.jfree.data.category.DefaultCategoryDataset;
 import org.jfree.data.time.TimeSeriesCollection;
 
 import javax.swing.*;
 import java.awt.*;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 
 public class MainFrame extends JFrame {
 
-    // ---- Controles superiores ----
-    private JComboBox<String> cbDataset;       // 0: CNE | 1: JHU | 2: Genérico
+    private JComboBox<String> cbDataset;
     private JTextField txtUrl;
     private JButton btnDescargar;
 
-    // ---- Config para CSV genérico ----
+    // Config genérico (solo CSV genérico)
     private JPanel pnlCsvGeneric;
     private JTextField txtDateKey, txtValueKey, txtCategoryKey;
 
-    // ---- Gráfico ----
-    private ChartPanel chartPanel;
-
-    // ---- Controles inferiores ----
     private JComboBox<String> cbRegion;
     private JComboBox<ChartStrategy> cbChartType;
     private JButton btnGraficar;
+    private ChartPanel chartPanel;
 
-    // ---- Estado ----
     private FileInputStrategy inputStrategy;
     private String rawData;
+
+    // Todas las estrategias disponibles
+    private final List<ChartStrategy> allStrategies = List.of(
+            new LineChartStrategy(),
+            new BarChartStrategy(),
+            new CategoryBarChartStrategy()  // NUEVA
+    );
 
     public MainFrame() {
         super("Parte 2 – Multi-dataset (Strategy Entrada + Gráfico)");
@@ -45,15 +48,16 @@ public class MainFrame extends JFrame {
     }
 
     private void buildUI() {
-        // ---------- fila superior: dataset + url + descargar ----------
         cbDataset = new JComboBox<>(new String[]{
                 "COVID-19 (CSV CNE)",
-                "COVID-19 mundial (CSV JHU)",
-                "CSV genérico (fecha/valor/categoría)"
+                "COVID-19 Global (JHU)",
+                "CSV genérico (fecha/valor/categoría)",
+                "ISTAC – CNAE 2009 (códigos)"
         });
+
         txtUrl = new JTextField();
         btnDescargar = new JButton("Descargar");
-        presetUrl(); // URL por defecto según dataset
+        presetUrl();
 
         JPanel topRow = new JPanel(new BorderLayout(6,6));
         JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT));
@@ -63,7 +67,6 @@ public class MainFrame extends JFrame {
         topRow.add(txtUrl, BorderLayout.CENTER);
         topRow.add(btnDescargar, BorderLayout.EAST);
 
-        // ---------- panel de configuración (solo CSV genérico) ----------
         pnlCsvGeneric = new JPanel(new FlowLayout(FlowLayout.LEFT));
         txtDateKey = new JTextField("Date", 10);
         txtValueKey = new JTextField("Confirmed", 10);
@@ -75,34 +78,24 @@ public class MainFrame extends JFrame {
         pnlCsvGeneric.add(new JLabel("categoría:"));
         pnlCsvGeneric.add(txtCategoryKey);
 
-        // Apilamos topRow + pnlCsvGeneric en cabecera
         JPanel header = new JPanel();
         header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
         header.add(topRow);
         header.add(pnlCsvGeneric);
 
-        // ---------- centro: gráfico ----------
         chartPanel = new ChartPanel(null);
 
-        // ---------- parte inferior: serie + tipo de gráfico + botón ----------
         cbRegion = new JComboBox<>();
         cbChartType = new JComboBox<>();
         btnGraficar = new JButton("Graficar");
 
-        List<ChartStrategy> chartStrategies = Arrays.asList(
-                new LineChartStrategy(),
-                new BarChartStrategy()
-        );
-        for (ChartStrategy cs : chartStrategies) cbChartType.addItem(cs);
-
         JPanel bottom = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        bottom.add(new JLabel("Serie/CCAA/País:"));
+        bottom.add(new JLabel("Serie/Región/Categoría:"));
         bottom.add(cbRegion);
         bottom.add(new JLabel("Gráfico:"));
         bottom.add(cbChartType);
         bottom.add(btnGraficar);
 
-        // ---------- layout raíz ----------
         setLayout(new BorderLayout(6,6));
         add(header, BorderLayout.NORTH);
         add(chartPanel, BorderLayout.CENTER);
@@ -120,12 +113,21 @@ public class MainFrame extends JFrame {
         btnDescargar.addActionListener(e -> {
             try {
                 rawData = HTTPFileDownloader.downloadFromURL(txtUrl.getText().trim());
-                inputStrategy = createInputStrategy();   // estrategia según dataset elegido
+                inputStrategy = createInputStrategy();
                 inputStrategy.prepare(rawData);
 
+                // Rellenar combo de "región"
                 cbRegion.removeAllItems();
                 for (String r : inputStrategy.getRegions()) cbRegion.addItem(r);
                 if (cbRegion.getItemCount() > 0) cbRegion.setSelectedIndex(0);
+
+                // Rellenar combo de gráficos compatibles
+                cbChartType.removeAllItems();
+                for (ChartStrategy cs : allStrategies) {
+                    if (inputStrategy.isCategorical() && cs.supportsCategories()) cbChartType.addItem(cs);
+                    if (!inputStrategy.isCategorical() && cs.supportsTimeSeries()) cbChartType.addItem(cs);
+                }
+                if (cbChartType.getItemCount() > 0) cbChartType.setSelectedIndex(0);
 
                 JOptionPane.showMessageDialog(this, "Datos cargados con éxito.");
             } catch (Exception ex) {
@@ -141,18 +143,23 @@ public class MainFrame extends JFrame {
                 JOptionPane.showMessageDialog(this, "Descarga primero los datos.");
                 return;
             }
-            String region = (String) cbRegion.getSelectedItem();
-            TimeSeriesCollection ds = inputStrategy.getDataForRegion(region);
-            String title = inputStrategy.getName() + " – " + region;
-
+            String key = (String) cbRegion.getSelectedItem();
             ChartStrategy chartStrategy = (ChartStrategy) cbChartType.getSelectedItem();
-            JFreeChart chart = chartStrategy.createChart(ds, title, inputStrategy.getYAxisLabel());
+            String title = inputStrategy.getName() + (key != null ? " – " + key : "");
+
+            JFreeChart chart;
+            if (inputStrategy.isCategorical()) {
+                DefaultCategoryDataset cats = inputStrategy.getCategoryDataset(key);
+                chart = chartStrategy.createChart(cats, title, inputStrategy.getCategoryXAxisLabel(), inputStrategy.getYAxisLabel());
+            } else {
+                TimeSeriesCollection ts = inputStrategy.getDataForRegion(key);
+                chart = chartStrategy.createChart(ts, title, inputStrategy.getYAxisLabel());
+            }
             chartPanel.setChart(chart);
         });
     }
 
     private void updateCsvGenericVisibility() {
-        // solo visible cuando eliges "CSV genérico"
         boolean generic = (cbDataset.getSelectedIndex() == 2);
         pnlCsvGeneric.setVisible(generic);
         revalidate();
@@ -162,32 +169,30 @@ public class MainFrame extends JFrame {
     private void presetUrl() {
         int idx = cbDataset.getSelectedIndex();
         if (idx == 0) {
-            // COVID – CCAA España (CNE)
             txtUrl.setText("https://cnecovid.isciii.es/covid19/resources/casos_tecnica_ccaa.csv");
         } else if (idx == 1) {
-            // COVID mundial (JHU) – países
             txtUrl.setText("https://raw.githubusercontent.com/datasets/covid-19/main/data/countries-aggregated.csv");
-        } else {
-            // CSV genérico – ejemplo: Anomalías temperatura media global en Celsius del siglo XX
+        } else if (idx == 2) {
             txtUrl.setText("https://raw.githubusercontent.com/datasets/global-temp/main/data/annual.csv");
             txtDateKey.setText("Year");
             txtValueKey.setText("Mean");
             txtCategoryKey.setText("Source");
+        } else if (idx == 3) {
+            // TU ENLACE ISTAC CNAE 2009
+            txtUrl.setText("https://datos.canarias.es/api/estadisticas/structural-resources/v1.0/codelists/ISTAC/CL_CNAE_2009/01.001/codes.csv?fields=+description");
         }
     }
 
     private FileInputStrategy createInputStrategy() {
         int idx = cbDataset.getSelectedIndex();
-        if (idx == 0) {
-            return new CsvCovidInput();         // CCAA España (CNE)
-        } else if (idx == 1) {
-            return new CsvJhuCountriesInput();  // Países (JHU)
-        } else {
-            return new CsvGenericInput(
-                    txtDateKey.getText().trim(),
-                    txtValueKey.getText().trim(),
-                    txtCategoryKey.getText().trim()
-            );
-        }
+        if (idx == 0) return new CsvCovidInput();
+        if (idx == 1) return new CsvJhuCountriesInput();
+        if (idx == 2) return new CsvGenericInput(
+                txtDateKey.getText().trim(),
+                txtValueKey.getText().trim(),
+                txtCategoryKey.getText().trim()
+        );
+        if (idx == 3) return new CsvIstacCnaeInput();
+        return null;
     }
 }
